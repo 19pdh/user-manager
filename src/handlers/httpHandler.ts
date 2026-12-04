@@ -7,6 +7,7 @@ import {
   errorHandler,
 } from "../lib/utils";
 import { verifyToken } from "../lib/auth";
+import { rejectDuplicateRequests } from "../lib/approval";
 import { ADMIN_MAIL, LEADERS_GROUP } from "../config";
 
 class OrgUnitPathError extends Error {
@@ -98,13 +99,31 @@ function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
     status: "Oczekiwanie na admina",
     superiorEmail,
   });
+
+  let duplicatesInfo = "";
+  try {
+    const duplicates = rejectDuplicateRequests(sheet, primaryEmail, rowNumber);
+    if (duplicates.length) {
+      duplicatesInfo = `\nOdrzucono starsze zgłoszenia tego wniosku, wiersze: ${duplicates.join(
+        ", "
+      )}\n`;
+    }
+  } catch (err) {
+    // Don't fail the confirmation because of the duplicate cleanup
+    errorHandler(err as Error, "rejectDuplicateRequests", {
+      primaryEmail,
+      rowNumber,
+    });
+  }
+
   sendEmail(
     ADMIN_MAIL,
     `Odpowiedź przełożonego ${primaryEmail}`,
     `Opiekun ${superiorEmail} potwierdził założenie konta ${primaryEmail}
 
 Wiersz: ${rowNumber}
-Zobacz: ${link}`
+Zobacz: ${link}
+${duplicatesInfo}`
   );
 }
 
