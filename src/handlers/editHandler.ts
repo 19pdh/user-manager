@@ -1,5 +1,6 @@
 import { getSheet, getRow } from "../lib/sheet";
 import { approveRequest } from "../lib/approval";
+import { errorHandler } from "../lib/utils";
 import { MANAGER_MAIL, ADMIN_MAIL } from "../config";
 import { notifySuperior } from "./formHandler";
 
@@ -47,5 +48,9 @@ export function onEdit({
   }
 
   console.info("[onEdit] Processing edit event 'Zatwierdzono'");
-  approveRequest(getSheet(), row);
+  try {
+    approveRequest(getSheet(), row);
+  } catch (err) {
+    errorHandler(err as Error, "onEdit", { row, value });
+  }
 }
