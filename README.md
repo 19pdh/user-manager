@@ -3,8 +3,12 @@
 Those scripts combine Google Forms, Sheets, Gmail and Admin panel together, to enable user creation
 automatization. User registers using Forms, the data is passed to Sheets and mail is being
 sent to the superior (passed in form field). After the superior confirms the validity of request, the
-admin is notified via email and approves the request by setting its status to `Zatwierdzono` in the sheet,
-which creates the account.
+admin is notified via email. The request is approved automatically 24 hours later by the daily
+`autoApprove` job, unless the admin approves it earlier (status `Zatwierdzono`) or rejects it
+(status `Odmówiono`) in the sheet.
+
+After deploying to a new sheet, run **Konta @zhr.pl → Zarejestruj codzienne zadania (triggery)**
+once (or `setupTriggers` from the Apps Script editor) to register the daily `autoApprove` trigger.
 
 See [AGENTS.md](AGENTS.md) for architecture, request lifecycle and coding conventions.
 
