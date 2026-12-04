@@ -1,5 +1,5 @@
 import { ADMIN_MAIL } from "../config";
-import { getSheet } from "../lib/sheet";
+import { getSheet, getRow, labelToColumnLetter } from "../lib/sheet";
 import { approveRequest } from "../lib/approval";
 import { sendEmail, errorHandler } from "../lib/utils";
 
@@ -17,35 +17,30 @@ export function autoApprove(): void {
   console.info("[autoApprove] Starting auto-approve job");
   const sheet = getSheet();
   const now = new Date().getTime();
-  // Read the whole sheet once; getRow reads cell by cell and is too slow for every row
-  const [headers, ...rows] = sheet.getDataRange().getValues();
-  const col = (label: string) => {
-    const index = headers.indexOf(label);
-    if (index == -1) {
-      throw new Error(`The label ${label} was not found in document`);
-    }
-    return index;
-  };
-  const statusCol = col("status");
-  const timestampCol = col("timestamp");
-  const existsCol = col("exists");
-  const emailCol = col("primaryEmail");
+  // Read only the status column first, it narrows the rows the most
+  const statusColumn = labelToColumnLetter(sheet, "status");
+  const statuses = sheet
+    .getRange(`${statusColumn}:${statusColumn}`)
+    .getValues()
+    .map(([v]: any[]) => v);
   const approved: string[] = [];
   const failed: string[] = [];
 
-  rows.forEach((values, i) => {
-    const row = i + 2; // header is row 1
-    const primaryEmail = values[emailCol];
-    if (values[statusCol] !== "Oczekiwanie na admina" || values[existsCol]) {
-      return;
-    }
-    if (!values[timestampCol]) return;
-    const confirmedAt = new Date(values[timestampCol]).getTime();
-    if (isNaN(confirmedAt) || now - confirmedAt < AUTO_APPROVE_DELAY_MS) {
-      return;
-    }
+  for (let i = 1; i < statuses.length; i++) {
+    if (statuses[i] !== "Oczekiwanie na admina") continue;
 
+    const row = i + 1;
+    let primaryEmail = "";
     try {
+      const data = getRow(sheet, row);
+      primaryEmail = data.primaryEmail;
+      if (data.exists || !data.timestamp) continue;
+
+      const confirmedAt = new Date(data.timestamp).getTime();
+      if (isNaN(confirmedAt) || now - confirmedAt < AUTO_APPROVE_DELAY_MS) {
+        continue;
+      }
+
       console.log(`[autoApprove] Approving ${primaryEmail} (row ${row})`);
       if (approveRequest(sheet, row)) {
         approved.push(`${primaryEmail} (wiersz ${row})`);
@@ -55,7 +50,7 @@ export function autoApprove(): void {
       console.error(`[autoApprove] Failed to process row ${row}: ${e}`);
       failed.push(`Wiersz ${row} ${primaryEmail}: ${e}`);
     }
-  });
+  }
 
   if (failed.length) {
     const errorSummary = `Błędy podczas przetwarzania autoApprove:\n\n${failed.join(
