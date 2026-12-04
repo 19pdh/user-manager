@@ -16,6 +16,9 @@ Google Forms, Sheets, Gmail and the Admin Directory API.
 - **Language:** code, comments, logs and process documentation (README, Mermaid diagrams
   and their comments) are in **English**. Everything user-facing (email templates, email
   subjects, sheet statuses, UI alerts, admin report emails) is in **Polish**.
+- **Keep changes separate:** one logical change per commit. Docs, refactors or fixes found
+  along the way, and the feature itself each go in their own commit, so they can be
+  reviewed and reverted on their own.
 
 ## Architecture
 
