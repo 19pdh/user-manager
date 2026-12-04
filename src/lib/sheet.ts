@@ -9,16 +9,29 @@ export function getSheet(): GoogleAppsScript.Spreadsheet.Sheet {
   return sheet;
 }
 
+/**
+ * Reads only the header row (not the whole data range)
+ */
+function getHeaders(sheet: GoogleAppsScript.Spreadsheet.Sheet): string[] {
+  return sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+}
+
+function getColumnIndex(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  label: string
+): number {
+  const columnIndex = getHeaders(sheet).indexOf(label);
+  if (columnIndex == -1) {
+    throw new Error(`The label ${label} was not found in document`);
+  }
+  return columnIndex;
+}
+
 export function labelToColumnLetter(
   sheet: GoogleAppsScript.Spreadsheet.Sheet,
   label: string
 ): string {
-  const [headers] = sheet.getDataRange().getDisplayValues();
-  const columnIndex = headers.indexOf(label);
-  if (columnIndex == -1) {
-    throw new Error(`The label ${label} was not found in document`);
-  }
-  return String.fromCharCode(65 + columnIndex);
+  return String.fromCharCode(65 + getColumnIndex(sheet, label));
 }
 
 export function getField(
@@ -26,22 +39,23 @@ export function getField(
   rowNumber: number,
   label: string
 ): any {
-  const [headers] = sheet.getDataRange().getDisplayValues();
-  const columnIndex = headers.indexOf(label);
-  if (columnIndex == -1) {
-    throw new Error(`The label ${label} was not found in document`);
-  }
-  return sheet.getRange(rowNumber, columnIndex + 1).getValue();
+  return sheet
+    .getRange(rowNumber, getColumnIndex(sheet, label) + 1)
+    .getValue();
 }
 
 export function getRow(
   sheet: GoogleAppsScript.Spreadsheet.Sheet,
   rowNumber: number
 ) {
-  const [headers] = sheet.getDataRange().getDisplayValues();
+  const headers = getHeaders(sheet);
+  // Read the whole row in one call instead of cell by cell
+  const [values] = sheet
+    .getRange(rowNumber, 1, 1, headers.length)
+    .getValues();
   let row: { [key: string]: any } = {};
   for (let i = 0; i < headers.length; i++) {
-    row[headers[i]] = sheet.getRange(rowNumber, i + 1).getValue();
+    row[headers[i]] = values[i];
   }
   return row;
 }
@@ -51,7 +65,7 @@ export function updateRow(
   rowNumber: number,
   entry: { [key: string]: any }
 ) {
-  const [headers] = sheet.getDataRange().getDisplayValues();
+  const headers = getHeaders(sheet);
   for (let key of Object.keys(entry)) {
     const columnIndex = headers.indexOf(key);
     if (columnIndex == -1) {

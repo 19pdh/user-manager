@@ -2,8 +2,15 @@
 
 Those scripts combine Google Forms, Sheets, Gmail and Admin panel together, to enable user creation
 automatization. User registers using Forms, the data is passed to Sheets and mail is being
-sent to the superior (passed in form field). After the supierior confirms the validity of request, the
-admin is notified via email and can click to approve new user creation request.
+sent to the superior (passed in form field). After the superior confirms the validity of request, the
+admin is notified via email. The request is approved automatically 24 hours later by the daily
+`autoApprove` job, unless the admin approves it earlier (status `Zatwierdzono`) or rejects it
+(status `Odmówiono`) in the sheet.
+
+After deploying to a new sheet, run **Konta @zhr.pl → Zarejestruj codzienne zadania (triggery)**
+once (or `setupTriggers` from the Apps Script editor) to register the daily `autoApprove` trigger.
+
+See [AGENTS.md](AGENTS.md) for architecture, request lifecycle and coding conventions.
 
 ## Build
 
@@ -15,11 +22,12 @@ But Google App Script doesn't handle modules, so we need to bundle the app:
 npm run build
 ```
 
-> ⚠️ `sed` is used for postprocessing build file, yeah, I'm a rollup noob
+Rollup reads `.env` on its own. The `postbuild` step uses `cp`, so on Windows run it from Git Bash.
 
 ## Deploy
 
-For deployment I've written script in `/utils`, which uses [clasp](https://github.com/google/clasp)
+For manual deployment to multiple sheets there is a script in `/utils`, which uses [clasp](https://github.com/google/clasp)
+(it only pushes code, it does not update deployments)
 
 ```
 cd build
@@ -32,12 +40,13 @@ Send mail request for template at: patryk.niedzwiedzinski at zhr.pl
 ## Automatic Deployment (GitHub Actions)
 
 The project includes a GitHub Actions workflow to automate deployment upon pushing a new tag (e.g., `v1.0.0`).
+It runs `utils/ci.sh`, which pushes the code and redeploys every existing deployment, so Web App URLs stay the same.
 
 ### Prerequisities
 
 You need to set up the following secrets in your GitHub repository settings:
 
-1.  **`CLASPRS_JSON`**:
+1.  **`CLASPRC_JSON`**:
 
     - Login to Clasp locally: `npx clasp login`
     - This will create a `~/.clasprc.json` file.
