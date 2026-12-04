@@ -1,0 +1,161 @@
+# AGENTS.md
+
+Notes for AI agents and contributors working on this repository.
+Migrated from Jules memory (Dec 2026) and verified against the code at version 1.4.2.
+
+## Project
+
+Google Apps Script application written in TypeScript that automates Google Workspace
+user management and Google Groups / org units for the `zhr.pl` domain. It glues together
+Google Forms, Sheets, Gmail and the Admin Directory API.
+
+## Working agreements
+
+- **Deep planning before non-trivial tasks:** ask clarifying questions iteratively until
+  requirements and assumptions are clear, and only then propose a plan.
+- **Language:** code, comments, logs and process documentation (README, Mermaid diagrams
+  and their comments) are in **English**. Everything user-facing (email templates, email
+  subjects, sheet statuses, UI alerts, admin report emails) is in **Polish**.
+
+## Architecture
+
+Entry points are registered in `src/index.ts` (`userManagerHandlers`, so rollup doesn't
+tree-shake them):
+
+| Handler | File | Trigger |
+| --- | --- | --- |
+| `onFormSubmit` | `src/handlers/formHandler.ts` | Form submit: validates the request and emails the superior |
+| `doPost` | `src/handlers/httpHandler.ts` | Web app POST: superior confirmation (Google Sign-In JWT) |
+| `onEdit` | `src/handlers/editHandler.ts` | Sheet edit: resends superior email / creates account |
+| `freshCleanup` | `src/handlers/cleanupHandler.ts` | Time-based (daily): rejects stale requests, deletes never-activated accounts |
+| `scheduleForDeactivation` | `src/handlers/deactivationHandler.ts` | Time-based: schedules 2+ year old accounts for re-confirmation |
+| `oldCleanup` | `src/handlers/deactivationHandler.ts` | Time-based: sends reminders and suspends accounts past the deadline |
+| `onOpen`, `groupUpdateHandler` | `src/handlers/groupUpdateHandler.ts` | Sheet menu "Konta @zhr.pl": syncs `LEADERS_GROUP` from the selected cells |
+
+Shared code is in `src/lib/`: `sheet.ts` (row access by header label), `user.ts`
+(Directory API), `utils.ts` (email, templates, errors), `auth.ts` (JWT verification).
+
+### Configuration
+
+`src/config.ts` exports all config constants (`RESPONSE_SHEET`, `MANAGER_MAIL`, `ADMIN_MAIL`,
+`ADMIN_NAME`, `APP_URL`, `LEADERS_GROUP`, `NONLEADERS_GROUP`, `UNIT_GROUP`, `SURVEY_LINK`,
+`GOOGLE_CLIENT_ID`, `PROXY_URL`). The values come from `.env` (see `example.env`) and are
+inlined at **build time** by `rollup-plugin-dotenv`. They aren't read at runtime.
+
+## Request lifecycle (data model)
+
+Sheet `RESPONSE_SHEET` holds one row per request. Columns are looked up **by header label**
+(`getRow`, `getField`, `updateRow` in `src/lib/sheet.ts`). The labels used are `status`,
+`timestamp`, `name`, `surname`, `troupName`, `isUnit`, `superiorEmail`, `superiorResponse`,
+`primaryEmail`, `recoveryEmail`, `recoveryPhone` and `exists`. The only exception is
+`onEdit`, which assumes `status` is **column 1**.
+
+Statuses (Polish, exact strings):
+
+1. **Form submitted** (`onFormSubmit`):
+   - If the requested address is taken (`userExists`), status becomes `Odmówiono` and the
+     applicant gets `emailTaken.html` with a button to `SURVEY_LINK` to apply again.
+   - Otherwise status becomes `Oczekiwanie na opiekuna` and the superior gets
+     `superior.html` with the link `${PROXY_URL}/confirm-zhr.html?id=<mail>`.
+   - Units (`troupName` set) use the address given in the form. People get
+     `firstname.lastname@zhr.pl` from `proposeEmail`.
+2. **Superior confirms** (`doPost`): the superior signs in with Google, the JWT is verified, and
+   the superior must be in the `LEADERS_GROUP` org unit. The row gets
+   `superiorResponse = Potwierdzone`, `status = Oczekiwanie na admina`,
+   `timestamp = now`, and an email goes to `ADMIN_MAIL`.
+3. **Admin approves (manual, in Google Sheets):** an admin sets `status` to `Zatwierdzono`.
+   `onEdit` then creates the account (`createUser`, `changePasswordAtNextLogin: true`),
+   sets `exists = true` and `timestamp = now`, and emails the password to `recoveryEmail`
+   (`created.html`).
+4. **Resend:** if `ADMIN_MAIL` or `MANAGER_MAIL` manually sets `status` back to
+   `Oczekiwanie na opiekuna`, `onEdit` emails the superior again.
+
+Key facts:
+
+- `onEdit` only reacts to edits made by `ADMIN_MAIL` or `MANAGER_MAIL` in column 1.
+- **Pending requests exist only in the sheet**, with no Workspace account. Rejecting or
+  cleaning them up means updating `status`, never calling the Directory API.
+- `recoveryEmail` is the applicant's personal contact address. All emails about a pending
+  request go there.
+- `timestamp` depends on the stage: submission time while `Oczekiwanie na opiekuna`,
+  superior-confirmation time while `Oczekiwanie na admina`, and account-creation time once
+  the account exists. Time-based jobs rely on it.
+- `userExists(mail)` (`src/lib/user.ts`) checks both `AdminDirectory.Users` and
+  `AdminDirectory.Groups` in try/catch blocks and returns a boolean.
+
+### Time-based jobs
+
+- `freshCleanup` does two things:
+  - `cleanupPendingRequests` sets `Odmówiono` on `Oczekiwanie na opiekuna` rows whose
+    `timestamp` date is **exactly 7 days ago** (it assumes a daily trigger) and sends
+    `requestRefused.html`.
+  - It deletes accounts created 7–21 days ago that never logged in
+    (`lastLoginTime` = epoch) and still have `changePasswordAtNextLogin`, sets the row to
+    `Usunięto`, and emails the admin a summary.
+- `scheduleForDeactivation`: users in `NONLEADERS_GROUP` whose `confirmation_date` relation
+  (or `creationTime`) is more than 2 years old get a `scheduled_for_deactivation` relation
+  (now + 30 days) and `deactivationNotice.html`.
+- `oldCleanup` sends reminders 14, 7 and 1 days before the deadline, then suspends the user
+  and sends `deactivationPerformed.html`.
+- **Re-confirmation reuses `doPost`.** The deactivation link goes to the user (primary and
+  recovery address), who must forward it to their current superior. If `doPost` finds an
+  existing Directory user, it clears the deactivation schedule, refreshes
+  `confirmation_date` and `manager`, and sends `deactivationCancelled.html`.
+
+## Coding conventions
+
+### Logging
+
+- Use `console.*`, never `Logger.log`. Logs are in English.
+- `console.info` for flow and milestones, `console.log` for details and data,
+  `console.error` for exceptions.
+- Format: `[FunctionName] Message`, for example
+  `[onFormSubmit] Started handling form submission`.
+
+### Errors and batch jobs
+
+- `errorHandler(err, func, context)` in `src/lib/utils.ts` is the standard way to email
+  exception details to `MANAGER_MAIL` and `ADMIN_MAIL`.
+- Batch jobs wrap the work for each item in `try...catch` so one failure doesn't stop the
+  run. Follow the pattern in `oldCleanup` and `scheduleForDeactivation`: collect failures,
+  call `errorHandler` **once** with the summary after the loop, and collect successes into
+  an admin summary email (`sendEmail(ADMIN_MAIL, "<job>: raport …", summary)`).
+- Summaries for deactivation jobs list each notified user with email, deadline and days
+  left.
+- `freshCleanup` / `cleanupPendingRequests` **don't follow this pattern yet**. There's no
+  try/catch for each item, so one failure stops the whole run.
+
+### Gmail rate limits
+
+When sending emails in bulk, call `Utilities.sleep(2000)` after each send to avoid the
+"Gmail operation not allowed" rate-limit error.
+
+### Email templates
+
+- Templates are in `src/templates/`, with camelCase file names (`requestRefused.html`,
+  `emailTaken.html`). `npm run build` copies them to `build/`.
+- Always render with `renderTemplate(templateName, data, title)` from `src/lib/utils.ts`.
+  It fills the content template, puts it inside `layout.html` and uses `title` for
+  `<title>`. Send the result as `htmlBody` with `.getContent()`.
+- `layout.html` holds the HTML skeleton, `<head>`, all CSS, the `.container` wrapper and
+  `.footer`. Content templates contain **only** their own markup (`.header` and
+  `.content` divs), with no `<html>`, `<head>` or `<body>`.
+- Use CSS classes from `layout.html`, not inline styles. That keeps link colours readable
+  when email clients strip backgrounds.
+- `confirm.html` is an exception. It's a standalone web page (the superior's Google
+  Sign-In page), built into `build/confirm-zhr.html` with `GOOGLE_CLIENT_ID` and `APP_URL`
+  inserted, and hosted at `PROXY_URL`.
+
+## Build and deploy
+
+- Build with `npm run build`. Rollup loads `.env` itself (`dotenv`). The `postbuild` step
+  uses `cp`, so on Windows run it from Git Bash.
+- **Automated deploy:** pushing a tag that starts with `v` runs
+  `.github/workflows/deploy.yml`, which builds and then runs `utils/ci.sh`
+  (`clasp push --force`, then redeploys **every existing deployment** so Web App URLs stay
+  the same, or creates one if there are none).
+- The required GitHub secrets (environment `production`) are `CLASPRC_JSON`
+  (contents of `~/.clasprc.json`), `ENV_FILE` (contents of `.env`) and `SCRIPT_ID`.
+- **Manual deploy to several sheets:** `cd build && ../utils/updateSheets.sh ../utils/sheets.json`
+  only runs `clasp push` for each script. It doesn't touch deployments.
+- There are no automated tests (`npm test` is a placeholder).
