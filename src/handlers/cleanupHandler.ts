@@ -7,7 +7,7 @@ import {
   getRow,
 } from "../lib/sheet";
 import { getGoogleUser, deleteUser } from "../lib/user";
-import { sendEmail, renderTemplate } from "../lib/utils";
+import { sendEmail, renderTemplate, errorHandler } from "../lib/utils";
 
 /**
  * @param {Date} date1 The date
@@ -36,8 +36,13 @@ function isSevenDaysAgo(dateToCheck: Date): boolean {
   );
 }
 
-function cleanupPendingRequests(): void {
+function cleanupPendingRequests(): {
+  rejected: string[];
+  failed: string[];
+} {
   console.info("[cleanupPendingRequests] Cleaning up pending requests");
+  const rejected: string[] = [];
+  const failed: string[] = [];
   const sheet = getSheet();
   const columnA1Notation = labelToColumnLetter(sheet, "timestamp");
   const range = sheet.getRange(`${columnA1Notation}:${columnA1Notation}`);
@@ -47,95 +52,122 @@ function cleanupPendingRequests(): void {
     const timestamp = values[i];
     if (!timestamp) continue;
     const date = new Date(timestamp);
+    if (!isSevenDaysAgo(date)) continue;
 
-    if (isSevenDaysAgo(date)) {
-      const row = i + 1;
+    const row = i + 1;
+    try {
       const status = getField(sheet, row, "status");
-      if (status === "Oczekiwanie na opiekuna") {
-        const { recoveryEmail, primaryEmail } = getRow(sheet, row);
-        console.log(
-          `[cleanupPendingRequests] Rejecting request for ${primaryEmail}`
-        );
+      if (status !== "Oczekiwanie na opiekuna") continue;
 
-        if (recoveryEmail) {
-          const subject = `Twój wniosek o konto @zhr.pl został odrzucony`;
-          const htmlBody = renderTemplate(
-            "requestRefused",
-            { mail: primaryEmail, surveyLink: SURVEY_LINK },
-            subject
-          ).getContent();
-          sendEmail(recoveryEmail, subject, "", {
-            htmlBody,
-          });
-        }
+      const { recoveryEmail, primaryEmail } = getRow(sheet, row);
+      console.log(
+        `[cleanupPendingRequests] Rejecting request for ${primaryEmail}`
+      );
 
-        updateRow(sheet, row, { status: "Odmówiono" });
+      if (recoveryEmail) {
+        const subject = `Twój wniosek o konto @zhr.pl został odrzucony`;
+        const htmlBody = renderTemplate(
+          "requestRefused",
+          { mail: primaryEmail, surveyLink: SURVEY_LINK },
+          subject
+        ).getContent();
+        sendEmail(recoveryEmail, subject, "", {
+          htmlBody,
+        });
+        Utilities.sleep(2000); // Wait 2s to avoid hitting rate limits
       }
+
+      updateRow(sheet, row, { status: "Odmówiono" });
+      rejected.push(`${primaryEmail} (wiersz ${row})`);
+    } catch (e) {
+      console.error(
+        `[cleanupPendingRequests] Failed to process row ${row}: ${e}`
+      );
+      failed.push(`Wiersz ${row}: ${e}`);
     }
   }
 
   console.info(
     "[cleanupPendingRequests] Finished cleaning up pending requests"
   );
+  return { rejected, failed };
 }
 
 /**
- * Returns a list of freshly created users (older than a week, but younger than 3 weeks)
+ * Returns emails of freshly created users (older than a week, but younger than 3 weeks)
  * @param {SpreadsheetApp.Sheet} sheet - sheet with users
  */
-function getFreshUsers(
+function getFreshUserEmails(
   sheet: GoogleAppsScript.Spreadsheet.Sheet
-): Array<GoogleAppsScript.AdminDirectory.Schema.User> {
+): string[] {
   const columnA1Notation = labelToColumnLetter(sheet, "timestamp");
   const range = sheet.getRange(`${columnA1Notation}:${columnA1Notation}`);
+  const values = range.getValues().map(([v]: any[]) => v);
   const today = new Date();
-  const users = Array.from(
-    range
-      .getValues()
-      .map(([v]: any[]) => v)
-      .entries()
-      .filter(([_, timestamp]) => {
-        const date = new Date(timestamp);
-        const diff = dayDiff(date, today);
-        return diff > 7 && diff < 21;
-      })
-      .map(([row, _]) => [row, getField(sheet, row + 1, "exists")])
-      .filter(([row, exists]) => row > 1 && exists)
-      .map(([row, _]) => getField(sheet, row + 1, "primaryEmail"))
-      .map((primaryEmail) => getGoogleUser(primaryEmail))
-  );
-  return users;
+  const emails: string[] = [];
+
+  for (let i = 2; i < values.length; i++) {
+    const diff = dayDiff(new Date(values[i]), today);
+    if (!(diff > 7 && diff < 21)) continue;
+
+    const row = i + 1;
+    if (getField(sheet, row, "exists")) {
+      emails.push(getField(sheet, row, "primaryEmail"));
+    }
+  }
+  return emails;
 }
 
 /**
- * Cleanup of stale accounts that haven't been activated
- * @param {AdminDirectory.Schema.User} user User fetched with Google API
+ * Cleanup of stale pending requests and accounts that haven't been activated.
+ * Every request and user is processed on its own, so a single failure doesn't stop the job.
  */
 export function freshCleanup(): void {
   console.info("[freshCleanup] Starting fresh cleanup job");
-  cleanupPendingRequests();
-  const sheet = getSheet();
-  const users = getFreshUsers(sheet);
-  let msg = "Usunięto użytkowników:\n\n";
-  let removed = false;
+  const { rejected, failed } = cleanupPendingRequests();
 
-  for (const user of users) {
-    if (isAccountInactive(user) && user.primaryEmail) {
-      console.log(`[freshCleanup] To delete ${user.primaryEmail}`);
-      deleteUser(user.primaryEmail);
-      msg += `- ${user.primaryEmail}\n`;
-      removed = true;
+  const sheet = getSheet();
+  const emails = getFreshUserEmails(sheet);
+  const deleted: string[] = [];
+
+  for (const email of emails) {
+    try {
+      const user = getGoogleUser(email);
+      if (isAccountInactive(user) && user.primaryEmail) {
+        console.log(`[freshCleanup] To delete ${user.primaryEmail}`);
+        deleteUser(user.primaryEmail);
+        deleted.push(user.primaryEmail);
+        Utilities.sleep(2000); // Wait 2s to avoid hitting rate limits
+      }
+    } catch (e) {
+      console.error(`[freshCleanup] Failed to process user ${email}: ${e}`);
+      failed.push(`${email}: ${e}`);
     }
   }
-  console.info("[freshCleanup] Finished fresh cleanup job");
 
-  if (removed) {
-    sendEmail(
-      ADMIN_MAIL,
-      "freshCleanup: usunięto nieaktywnych użytkowników",
-      msg
-    );
+  if (failed.length) {
+    const errorSummary = `Błędy podczas przetwarzania freshCleanup:\n\n${failed.join(
+      "\n"
+    )}`;
+    errorHandler(errorSummary, "freshCleanup", { count: failed.length });
   }
+
+  let summary = "";
+  if (rejected.length) {
+    summary += `Odrzucono wnioski bez odpowiedzi opiekuna (${
+      rejected.length
+    }):\n${rejected.map((r) => `- ${r}`).join("\n")}\n\n`;
+  }
+  if (deleted.length) {
+    summary += `Usunięto nieaktywnych użytkowników (${
+      deleted.length
+    }):\n${deleted.map((d) => `- ${d}`).join("\n")}\n\n`;
+  }
+
+  if (summary) {
+    sendEmail(ADMIN_MAIL, "freshCleanup: raport z wykonania", summary);
+  }
+  console.info("[freshCleanup] Finished fresh cleanup job");
 }
 
 /**
