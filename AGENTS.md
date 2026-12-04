@@ -123,10 +123,9 @@ Key facts:
   run. Follow the pattern in `oldCleanup` and `scheduleForDeactivation`: collect failures,
   call `errorHandler` **once** with the summary after the loop, and collect successes into
   an admin summary email (`sendEmail(ADMIN_MAIL, "<job>: raport …", summary)`).
+  `oldCleanup`, `scheduleForDeactivation` and `freshCleanup` all follow this pattern.
 - Summaries for deactivation jobs list each notified user with email, deadline and days
   left.
-- `freshCleanup` / `cleanupPendingRequests` **don't follow this pattern yet**. There's no
-  try/catch for each item, so one failure stops the whole run.
 
 ### Reading the sheet
 
