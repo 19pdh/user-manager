@@ -3,6 +3,7 @@ import { doPost } from "./handlers/httpHandler";
 import { onEdit } from "./handlers/editHandler";
 import { freshCleanup } from "./handlers/cleanupHandler";
 import { autoApprove } from "./handlers/autoApproveHandler";
+import { setupTriggers } from "./handlers/triggerHandler";
 import { onOpen, groupUpdateHandler } from "./handlers/groupUpdateHandler";
 import {
   oldCleanup,
@@ -21,6 +22,8 @@ const userManagerHandlers = {
   freshCleanup,
   // CRON job - approve requests confirmed by superior at least 24h ago
   autoApprove,
+  // Run once per script - registers daily triggers (autoApprove)
+  setupTriggers,
   // Google Sheets onOpen handler - update leaders group
   onOpen,
   groupUpdateHandler,
