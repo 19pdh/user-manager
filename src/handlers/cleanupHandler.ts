@@ -24,16 +24,15 @@ function dayDiff(date1: Date, date2: Date): number {
   return diffDays;
 }
 
-function isSevenDaysAgo(dateToCheck: Date): boolean {
-  const today = new Date();
-  const sevenDaysAgo = new Date(today);
-  sevenDaysAgo.setDate(today.getDate() - 7);
-
-  return (
-    dateToCheck.getFullYear() === sevenDaysAgo.getFullYear() &&
-    dateToCheck.getMonth() === sevenDaysAgo.getMonth() &&
-    dateToCheck.getDate() === sevenDaysAgo.getDate()
-  );
+/**
+ * True if the date is on the day seven days ago or earlier.
+ * Not just "exactly seven days ago", so a missed daily run is caught up the next day.
+ */
+function isAtLeastSevenDaysAgo(dateToCheck: Date): boolean {
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - 6);
+  cutoff.setHours(0, 0, 0, 0); // start of the day six days ago
+  return dateToCheck.getTime() < cutoff.getTime();
 }
 
 function cleanupPendingRequests(): {
@@ -52,7 +51,7 @@ function cleanupPendingRequests(): {
     const timestamp = values[i];
     if (!timestamp) continue;
     const date = new Date(timestamp);
-    if (!isSevenDaysAgo(date)) continue;
+    if (!isAtLeastSevenDaysAgo(date)) continue;
 
     const row = i + 1;
     try {
