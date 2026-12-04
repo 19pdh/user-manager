@@ -70,6 +70,12 @@ Statuses (Polish, exact strings):
    `superiorResponse = Potwierdzone`, `status = Oczekiwanie na admina`,
    `timestamp = now`, and an email goes to `ADMIN_MAIL`. That email says the request will
    be approved automatically.
+   **Duplicates:** an applicant can submit the form several times. `getUser` confirms
+   only the newest row for that `primaryEmail`, so `rejectDuplicateRequests`
+   (`src/lib/approval.ts`) quietly sets the older rows to `Odmówiono` (comparison ignores
+   case, only for rows in `Oczekiwanie na opiekuna` or `Oczekiwanie na admina`) and lists
+   them in the admin email. Without this, `freshCleanup` would later send those
+   applicants a misleading "request rejected" email.
 3. **Approval:** either an admin sets `status` to `Zatwierdzono` by hand (`onEdit`), or
    `autoApprove` approves it at least 24h after the superior's confirmation. To veto, an
    admin sets `Odmówiono` before then. No email goes to the applicant in that case.
