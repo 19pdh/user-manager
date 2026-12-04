@@ -154,6 +154,14 @@ Key facts:
 - Summaries for deactivation jobs list each notified user with email, deadline and days
   left.
 
+### Reading the sheet
+
+The response sheet is large, so don't load all of it into memory
+(`getDataRange().getValues()`). Read the **single most selective column** first
+(`labelToColumnLetter` + `getRange("X:X")`), for example `status` or `primaryEmail`.
+Filter in memory, then read only the matching rows with `getRow` / `getField`. See
+`cleanupPendingRequests`, `getUser` and `autoApprove`.
+
 ### Gmail rate limits
 
 When sending emails in bulk, call `Utilities.sleep(2000)` after each send to avoid the
