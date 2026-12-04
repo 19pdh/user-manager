@@ -72,7 +72,7 @@ export function onEdit({
       .trim() // remove trailing/leading spaces
       .split(/\s+/); // split by one or more spaces
 
-    if (parts < 2) {
+    if (parts.length < 2) {
       parts.push(parts[0]);
     }
     userToCreate.surname = parts.pop();
