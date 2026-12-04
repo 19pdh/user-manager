@@ -70,6 +70,11 @@ Statuses (Polish, exact strings):
    `superiorResponse = Potwierdzone`, `status = Oczekiwanie na admina`,
    `timestamp = now`, and an email goes to `ADMIN_MAIL`. That email says the request will
    be approved automatically.
+   Only rows in `Oczekiwanie na opiekuna` get confirmed. Another click on a row that is
+   already `Oczekiwanie na admina` does nothing, so the 24h window isn't reset. Any other
+   status (`Odmówiono`, `Usunięto`, `Zatwierdzono`) shows the superior an error page and
+   notifies the admins. That way a later click can't bring back a vetoed or deleted
+   request.
    **Duplicates:** an applicant can submit the form several times. `getUser` confirms
    only the newest row for that `primaryEmail`, so `rejectDuplicateRequests`
    (`src/lib/approval.ts`) quietly sets the older rows to `Odmówiono` (comparison ignores
@@ -107,8 +112,8 @@ Key facts:
 
 - `freshCleanup` does two things:
   - `cleanupPendingRequests` sets `Odmówiono` on `Oczekiwanie na opiekuna` rows whose
-    `timestamp` date is **exactly 7 days ago** (it assumes a daily trigger) and sends
-    `requestRefused.html`.
+    `timestamp` is **7 or more days old** and sends `requestRefused.html`. Missed daily
+    runs are caught up on the next run.
   - It deletes accounts created 7–21 days ago that never logged in
     (`lastLoginTime` = epoch) and still have `changePasswordAtNextLogin`, sets the row to
     `Usunięto`, and emails the admin a summary.
