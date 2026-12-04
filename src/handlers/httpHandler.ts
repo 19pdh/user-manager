@@ -104,7 +104,10 @@ function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
     `Opiekun ${superiorEmail} potwierdził założenie konta ${primaryEmail}
 
 Wiersz: ${rowNumber}
-Zobacz: ${link}`
+Zobacz: ${link}
+
+Wniosek zostanie zatwierdzony automatycznie po 24 godzinach (przy najbliższym codziennym uruchomieniu autoApprove).
+Aby go odrzucić, zmień wcześniej status na 'Odmówiono'.`
   );
 }
 

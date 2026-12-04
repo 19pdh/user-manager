@@ -2,6 +2,7 @@ import { onFormSubmit } from "./handlers/formHandler";
 import { doPost } from "./handlers/httpHandler";
 import { onEdit } from "./handlers/editHandler";
 import { freshCleanup } from "./handlers/cleanupHandler";
+import { autoApprove } from "./handlers/autoApproveHandler";
 import { onOpen, groupUpdateHandler } from "./handlers/groupUpdateHandler";
 import {
   oldCleanup,
@@ -18,6 +19,8 @@ const userManagerHandlers = {
   onEdit,
   // CRON job - remove non-activated users
   freshCleanup,
+  // CRON job - approve requests confirmed by superior at least 24h ago
+  autoApprove,
   // Google Sheets onOpen handler - update leaders group
   onOpen,
   groupUpdateHandler,
