@@ -91,7 +91,24 @@ function parseSuperiorToken(token: string) {
 
 function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
   const sheet = getSheet();
-  const { rowNumber, primaryEmail } = user;
+  const { rowNumber, primaryEmail, status } = user;
+
+  // Clicking the link again must not reset the 24h auto-approve window
+  if (status === "Oczekiwanie na admina") {
+    console.log(
+      `[confirmNewUser] Request ${primaryEmail} (row ${rowNumber}) already confirmed, nothing to do`
+    );
+    return;
+  }
+  // Don't revive rejected, deleted or already approved requests
+  if (status !== "Oczekiwanie na opiekuna") {
+    throw new Error(
+      `Wniosek o konto ${primaryEmail} nie oczekuje już na potwierdzenie (status: ${
+        status || "brak"
+      }). Jeśli konto jest nadal potrzebne, poproś o ponowne wypełnienie formularza.`
+    );
+  }
+
   const link = SpreadsheetApp.getActiveSpreadsheet().getUrl();
   updateRow(sheet, rowNumber, {
     timestamp: new Date(),
