@@ -36,7 +36,8 @@ tree-shake them):
 | `onOpen`, `groupUpdateHandler` | `src/handlers/groupUpdateHandler.ts` | Sheet menu "Konta @zhr.pl": syncs `LEADERS_GROUP` from the selected cells |
 
 Shared code is in `src/lib/`: `sheet.ts` (row access by header label), `user.ts`
-(Directory API), `utils.ts` (email, templates, errors), `auth.ts` (JWT verification).
+(Directory API), `approval.ts` (`approveRequest`), `utils.ts` (email, templates, errors),
+`auth.ts` (JWT verification).
 
 ### Configuration
 
@@ -66,16 +67,21 @@ Statuses (Polish, exact strings):
    the superior must be in the `LEADERS_GROUP` org unit. The row gets
    `superiorResponse = Potwierdzone`, `status = Oczekiwanie na admina`,
    `timestamp = now`, and an email goes to `ADMIN_MAIL`.
-3. **Admin approves (manual, in Google Sheets):** an admin sets `status` to `Zatwierdzono`.
-   `onEdit` then creates the account (`createUser`, `changePasswordAtNextLogin: true`),
-   sets `exists = true` and `timestamp = now`, and emails the password to `recoveryEmail`
-   (`created.html`).
+3. **Approval:** an admin sets `status` to `Zatwierdzono` by hand (`onEdit`).
+   `onEdit` calls `approveRequest(sheet, row)` (`src/lib/approval.ts`). It creates the
+   account (`createUser`, `changePasswordAtNextLogin: true`), **then** sets
+   `status = Zatwierdzono`, `exists = true` and `timestamp = now`, and emails the password
+   to `recoveryEmail` (`created.html`). If it fails, the row stays as it was.
+   `onEdit` reports errors through `errorHandler`.
 4. **Resend:** if `ADMIN_MAIL` or `MANAGER_MAIL` manually sets `status` back to
    `Oczekiwanie na opiekuna`, `onEdit` emails the superior again.
 
 Key facts:
 
 - `onEdit` only reacts to edits made by `ADMIN_MAIL` or `MANAGER_MAIL` in column 1.
+- **Changes made by scripts (`setValue`) don't fire `onEdit`.** Any automation that changes
+  `status` has to call the logic directly (for example `approveRequest`). Just writing the
+  status does nothing.
 - **Pending requests exist only in the sheet**, with no Workspace account. Rejecting or
   cleaning them up means updating `status`, never calling the Directory API.
 - `recoveryEmail` is the applicant's personal contact address. All emails about a pending
