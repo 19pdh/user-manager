@@ -90,8 +90,8 @@ Key facts:
 
 - `freshCleanup` does two things:
   - `cleanupPendingRequests` sets `Odmówiono` on `Oczekiwanie na opiekuna` rows whose
-    `timestamp` date is **exactly 7 days ago** (it assumes a daily trigger) and sends
-    `requestRefused.html`.
+    `timestamp` is **7 or more days old** and sends `requestRefused.html`. Missed daily
+    runs are caught up on the next run.
   - It deletes accounts created 7–21 days ago that never logged in
     (`lastLoginTime` = epoch) and still have `changePasswordAtNextLogin`, sets the row to
     `Usunięto`, and emails the admin a summary.
