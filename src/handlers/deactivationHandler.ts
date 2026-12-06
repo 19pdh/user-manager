@@ -69,7 +69,10 @@ export function oldCleanup(): void {
               const subject = `Konto ${user.primaryEmail} zostało wyłączone`;
               const htmlBody = renderTemplate(
                 "deactivationPerformed",
-                { mail: user.primaryEmail },
+                {
+                  mail: user.primaryEmail,
+                  verificationLink: `${PROXY_URL}/confirm-zhr.html?id=${user.primaryEmail}`,
+                },
                 subject
               ).getContent();
               sendEmail(user.recoveryEmail, subject, "", {
