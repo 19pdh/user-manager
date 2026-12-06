@@ -67,6 +67,17 @@ Statuses (Polish, exact strings):
    the superior must be in the `LEADERS_GROUP` org unit. The row gets
    `superiorResponse = Potwierdzone`, `status = Oczekiwanie na admina`,
    `timestamp = now`, and an email goes to `ADMIN_MAIL`.
+   Only rows in `Oczekiwanie na opiekuna` get confirmed. Another click on a row that is
+   already `Oczekiwanie na admina` does nothing, so its timestamp isn't reset. Any other
+   status (`Odmówiono`, `Usunięto`, `Zatwierdzono`) shows the superior an error page and
+   notifies the admins. That way a later click can't bring back a vetoed or deleted
+   request.
+   **Duplicates:** an applicant can submit the form several times. `getUser` confirms
+   only the newest row for that `primaryEmail`, so `rejectDuplicateRequests`
+   (`src/lib/approval.ts`) quietly sets the older rows to `Odmówiono` (comparison ignores
+   case, only for rows in `Oczekiwanie na opiekuna` or `Oczekiwanie na admina`) and lists
+   them in the admin email. Without this, `freshCleanup` would later send those
+   applicants a misleading "request rejected" email.
 3. **Approval:** an admin sets `status` to `Zatwierdzono` by hand (`onEdit`).
    `onEdit` calls `approveRequest(sheet, row)` (`src/lib/approval.ts`). It creates the
    account (`createUser`, `changePasswordAtNextLogin: true`), **then** sets
