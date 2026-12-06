@@ -8,7 +8,19 @@ import {
 } from "../lib/utils";
 import { verifyToken } from "../lib/auth";
 import { rejectDuplicateRequests } from "../lib/approval";
-import { ADMIN_MAIL, LEADERS_GROUP } from "../config";
+import { ADMIN_MAIL, LEADERS_GROUP, SURVEY_LINK } from "../config";
+
+/**
+ * The request is no longer active (expired, rejected or its account was deleted).
+ * This is a normal situation, not a failure: the superior gets an explanation
+ * and the admins are not notified.
+ */
+class RequestClosedError extends Error {
+  constructor(public mail: string, public reason: string) {
+    super(`Request ${mail} is closed: ${reason}`);
+    this.name = "RequestClosedError";
+  }
+}
 
 class OrgUnitPathError extends Error {
   constructor(userEmail: string, orgUnitPath: string) {
@@ -48,6 +60,14 @@ export function doPost({ postData }: GoogleAppsScript.Events.DoPost) {
     const title = `Potwierdzenie konta ${confirmedEmail}`;
     return renderTemplate("superiorConfirmed", { mail: confirmedEmail }, title);
   } catch (err) {
+    if (err instanceof RequestClosedError) {
+      console.info(`[doPost] ${err.message}`);
+      return renderTemplate(
+        "requestClosed",
+        { mail: err.mail, reason: err.reason, surveyLink: SURVEY_LINK },
+        `Wniosek o konto ${err.mail} jest nieaktywny`
+      );
+    }
     const isOrgUnitPathError = err instanceof OrgUnitPathError;
     return htmlErrorHandler(err as Error, {
       context: {
@@ -89,28 +109,16 @@ function parseSuperiorToken(token: string) {
   return superiorUser.primaryEmail;
 }
 
-const REAPPLY_HINT =
-  "Jeśli konto jest nadal potrzebne, poproś tę osobę o ponowne wypełnienie formularza. Dostaniesz wtedy nowego maila z prośbą o potwierdzenie.";
-
 /**
- * Explains to the superior, in plain Polish, why a request can't be confirmed.
- * The reader may not know the account creation procedure or the sheet statuses.
+ * Statuses of requests that are no longer active, with a plain-language
+ * explanation for the superior (who may not know the account procedure).
  */
-function describeNotPendingRequest(mail: string, status: string): string {
-  switch (status) {
-    case "Odmówiono":
-      return `Wniosek o konto ${mail} został już zamknięty bez założenia konta. Mogło się tak stać, bo nikt go nie potwierdził w ciągu 7 dni, wybrany adres był zajęty, administrator go odrzucił albo ta sama osoba wysłała formularz jeszcze raz. ${REAPPLY_HINT}`;
-    case "Usunięto":
-      return `Konto ${mail} zostało założone, ale później je usunięto, bo nikt się na nie nie zalogował w ciągu tygodnia od założenia. ${REAPPLY_HINT}`;
-    case "Zatwierdzono":
-      // The Directory account doesn't exist here, so creation likely failed; admins get notified
-      return `Wniosek o konto ${mail} został już zatwierdzony, nie trzeba go ponownie potwierdzać. Jeśli ta osoba nie dostała jeszcze danych do logowania, administrator już o tym wie i się tym zajmie.`;
-    default:
-      return `Wniosek o konto ${mail} jest w stanie, w którym nie da się go potwierdzić (${
-        status || "brak statusu"
-      }). ${REAPPLY_HINT}`;
-  }
-}
+const CLOSED_REQUEST_REASONS: { [status: string]: string } = {
+  Odmówiono:
+    "Ten wniosek został zamknięty bez założenia konta, na przykład dlatego, że minął czas na jego potwierdzenie.",
+  Usunięto:
+    "Konto zostało już wcześniej założone, ale usunięto je, bo nikt się na nie nie zalogował.",
+};
 
 function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
   const sheet = getSheet();
@@ -123,9 +131,16 @@ function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
     );
     return;
   }
-  // Don't revive rejected, deleted or already approved requests
+  // Don't revive closed requests: the applicant has to submit the form again
+  if (CLOSED_REQUEST_REASONS[status]) {
+    throw new RequestClosedError(primaryEmail, CLOSED_REQUEST_REASONS[status]);
+  }
   if (status !== "Oczekiwanie na opiekuna") {
-    throw new Error(describeNotPendingRequest(primaryEmail, status));
+    throw new Error(
+      `Wniosek o konto ${primaryEmail} ma nieoczekiwany status (${
+        status || "brak"
+      }) i nie może zostać potwierdzony.`
+    );
   }
 
   const link = SpreadsheetApp.getActiveSpreadsheet().getUrl();
