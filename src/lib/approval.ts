@@ -1,4 +1,4 @@
-import { getRow, updateRow } from "./sheet";
+import { getRow, getField, updateRow, labelToColumnLetter } from "./sheet";
 import { createUser, generatePassword } from "./user";
 import { sendEmail, renderTemplate } from "./utils";
 import { NONLEADERS_GROUP, UNIT_GROUP } from "../config";
@@ -89,25 +89,22 @@ export function rejectDuplicateRequests(
 ): number[] {
   const normalize = (mail: any) => String(mail).trim().toLowerCase();
   const target = normalize(primaryEmail);
-  const [headers, ...rows] = sheet.getDataRange().getValues();
-  const statusCol = headers.indexOf("status");
-  const emailCol = headers.indexOf("primaryEmail");
-  if (statusCol == -1 || emailCol == -1) {
-    throw new Error("The label status or primaryEmail was not found in document");
-  }
+  // Read only the primaryEmail column first, it narrows the rows the most
+  const emailColumn = labelToColumnLetter(sheet, "primaryEmail");
+  const emails = sheet
+    .getRange(`${emailColumn}:${emailColumn}`)
+    .getValues()
+    .map(([v]: any[]) => v);
 
   const rejected: number[] = [];
-  rows.forEach((values, i) => {
-    const row = i + 2; // header is row 1
-    if (
-      row !== keepRow &&
-      normalize(values[emailCol]) === target &&
-      PENDING_STATUSES.includes(values[statusCol])
-    ) {
-      updateRow(sheet, row, { status: "Odmówiono" });
-      rejected.push(row);
-    }
-  });
+  for (let i = 1; i < emails.length; i++) {
+    const row = i + 1;
+    if (row === keepRow || normalize(emails[i]) !== target) continue;
+    if (!PENDING_STATUSES.includes(getField(sheet, row, "status"))) continue;
+
+    updateRow(sheet, row, { status: "Odmówiono" });
+    rejected.push(row);
+  }
 
   if (rejected.length) {
     console.log(
