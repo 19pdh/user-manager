@@ -131,10 +131,12 @@ Key facts:
 ### Reading the sheet
 
 The response sheet is large, so don't load all of it into memory
-(`getDataRange().getValues()`). Read the **single most selective column** first
-(`labelToColumnLetter` + `getRange("X:X")`), for example `status` or `primaryEmail`.
-Filter in memory, then read only the matching rows with `getRow` / `getField`. See
-`cleanupPendingRequests` and `getUser`.
+(`getDataRange().getValues()`). Read the **single most selective column** first with
+`getColumnValues(sheet, label)`, for example `status` or `primaryEmail`. Filter in memory,
+then read only the matching rows with `getRow` / `getField`. See `getUser`.
+`getColumnValues` reads only up to `getLastRow()` and keeps the indexing simple: index `i`
+is sheet row `i + 1` (index 0 is the header). Don't use `getRange("X:X")`, because it
+also reads every empty row up to `getMaxRows()`.
 
 ### Gmail rate limits
 
