@@ -185,6 +185,8 @@ function confirmExistingUser(
   superiorMail: string
 ) {
   const now = new Date();
+  // Accounts suspended by oldCleanup are restored when the superior confirms them
+  const wasSuspended = !!googleUser.suspended;
 
   const currentRelations = googleUser.relations || [];
 
@@ -206,10 +208,24 @@ function confirmExistingUser(
     value: superiorMail,
   });
 
+  // Same single API call as before; unsuspending adds no extra request
   AdminDirectory.Users!.patch(
-    { relations: updatedRelations },
+    wasSuspended
+      ? { relations: updatedRelations, suspended: false }
+      : { relations: updatedRelations },
     googleUser.primaryEmail!
   );
+
+  if (wasSuspended) {
+    console.info(
+      `[confirmExistingUser] Reactivated suspended user ${googleUser.primaryEmail} confirmed by ${superiorMail}`
+    );
+    sendEmail(
+      ADMIN_MAIL,
+      `Przywrócono konto ${googleUser.primaryEmail}`,
+      `Opiekun ${superiorMail} potwierdził zablokowane konto ${googleUser.primaryEmail}. Konto zostało odblokowane.`
+    );
+  }
 
   const subject = "Konto @zhr.pl zostało potwierdzone";
   const htmlBody = renderTemplate(
