@@ -60,7 +60,10 @@ Statuses (Polish, exact strings):
 
 1. **Form submitted** (`onFormSubmit`):
    - If the requested address is taken (`userExists`), status becomes `Odmówiono` and the
-     applicant gets `emailTaken.html` with a button to `SURVEY_LINK` to apply again.
+     applicant gets `emailTaken.html` with a button to `SURVEY_LINK` to apply again. The
+     email also explains how to restore a suspended account: forward the earlier
+     deactivation email to a superior. It deliberately has **no** confirmation link,
+     because the address may belong to a different person with the same name.
    - Otherwise status becomes `Oczekiwanie na opiekuna` and the superior gets
      `superior.html` with the link `${PROXY_URL}/confirm-zhr.html?id=<mail>`.
    - Units (`troupName` set) use the address given in the form. People get
@@ -128,11 +131,16 @@ Key facts:
   (or `creationTime`) is more than 2 years old get a `scheduled_for_deactivation` relation
   (now + 30 days) and `deactivationNotice.html`.
 - `oldCleanup` sends reminders 14, 7 and 1 days before the deadline, then suspends the user
-  and sends `deactivationPerformed.html`.
+  and sends `deactivationPerformed.html` to the recovery address. That email has the same
+  superior confirmation link as `deactivationNotice.html`.
 - **Re-confirmation reuses `doPost`.** The deactivation link goes to the user (primary and
   recovery address), who must forward it to their current superior. If `doPost` finds an
   existing Directory user, it clears the deactivation schedule, refreshes
-  `confirmation_date` and `manager`, and sends `deactivationCancelled.html`.
+  `confirmation_date` and `manager`, and sends `deactivationCancelled.html`. This works
+  for any existing account, scheduled for deactivation or not. **A suspended account is
+  restored** (`suspended: false` in the same `patch` call, with no time limit), and
+  `ADMIN_MAIL` is notified. `deactivationCancelled.html` is worded to fit both active and
+  restored accounts. The password isn't changed.
 
 ## Coding conventions
 
