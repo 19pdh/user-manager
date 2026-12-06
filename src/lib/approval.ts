@@ -1,4 +1,4 @@
-import { getRow, getField, updateRow, labelToColumnLetter } from "./sheet";
+import { getRow, getField, updateRow, getColumnValues } from "./sheet";
 import { createUser, generatePassword } from "./user";
 import { sendEmail, renderTemplate } from "./utils";
 import { NONLEADERS_GROUP, UNIT_GROUP } from "../config";
@@ -90,11 +90,7 @@ export function rejectDuplicateRequests(
   const normalize = (mail: any) => String(mail).trim().toLowerCase();
   const target = normalize(primaryEmail);
   // Read only the primaryEmail column first, it narrows the rows the most
-  const emailColumn = labelToColumnLetter(sheet, "primaryEmail");
-  const emails = sheet
-    .getRange(`${emailColumn}:${emailColumn}`)
-    .getValues()
-    .map(([v]: any[]) => v);
+  const emails = getColumnValues(sheet, "primaryEmail");
 
   const rejected: number[] = [];
   for (let i = 1; i < emails.length; i++) {
