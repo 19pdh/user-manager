@@ -1,4 +1,4 @@
-import { getRow, updateRow } from "./sheet";
+import { getRow, getField, updateRow, getColumnValues } from "./sheet";
 import { createUser, generatePassword } from "./user";
 import { sendEmail, renderTemplate } from "./utils";
 import { NONLEADERS_GROUP, UNIT_GROUP } from "../config";
@@ -69,4 +69,45 @@ export function approveRequest(
     htmlBody,
   });
   return true;
+}
+
+const PENDING_STATUSES = ["Oczekiwanie na opiekuna", "Oczekiwanie na admina"];
+
+/**
+ * Silently rejects older duplicate requests for the same address.
+ *
+ * An applicant can submit the form several times. The superior's confirmation
+ * applies to the newest row only, so the older pending rows would otherwise be
+ * rejected by freshCleanup a week later with a misleading email.
+ *
+ * @returns row numbers that were set to 'Odmówiono'
+ */
+export function rejectDuplicateRequests(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  primaryEmail: string,
+  keepRow: number
+): number[] {
+  const normalize = (mail: any) => String(mail).trim().toLowerCase();
+  const target = normalize(primaryEmail);
+  // Read only the primaryEmail column first, it narrows the rows the most
+  const emails = getColumnValues(sheet, "primaryEmail");
+
+  const rejected: number[] = [];
+  for (let i = 1; i < emails.length; i++) {
+    const row = i + 1;
+    if (row === keepRow || normalize(emails[i]) !== target) continue;
+    if (!PENDING_STATUSES.includes(getField(sheet, row, "status"))) continue;
+
+    updateRow(sheet, row, { status: "Odmówiono" });
+    rejected.push(row);
+  }
+
+  if (rejected.length) {
+    console.log(
+      `[rejectDuplicateRequests] Rejected duplicates of ${primaryEmail} in rows ${rejected.join(
+        ", "
+      )}`
+    );
+  }
+  return rejected;
 }

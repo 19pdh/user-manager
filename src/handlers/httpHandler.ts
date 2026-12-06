@@ -7,7 +7,20 @@ import {
   errorHandler,
 } from "../lib/utils";
 import { verifyToken } from "../lib/auth";
-import { ADMIN_MAIL, LEADERS_GROUP } from "../config";
+import { rejectDuplicateRequests } from "../lib/approval";
+import { ADMIN_MAIL, LEADERS_GROUP, SURVEY_LINK } from "../config";
+
+/**
+ * The request is no longer active (expired, rejected or its account was deleted).
+ * This is a normal situation, not a failure: the superior gets an explanation
+ * and the admins are not notified.
+ */
+class RequestClosedError extends Error {
+  constructor(public mail: string, public reason: string) {
+    super(`Request ${mail} is closed: ${reason}`);
+    this.name = "RequestClosedError";
+  }
+}
 
 class OrgUnitPathError extends Error {
   constructor(userEmail: string, orgUnitPath: string) {
@@ -47,6 +60,14 @@ export function doPost({ postData }: GoogleAppsScript.Events.DoPost) {
     const title = `Potwierdzenie konta ${confirmedEmail}`;
     return renderTemplate("superiorConfirmed", { mail: confirmedEmail }, title);
   } catch (err) {
+    if (err instanceof RequestClosedError) {
+      console.info(`[doPost] ${err.message}`);
+      return renderTemplate(
+        "requestClosed",
+        { mail: err.mail, reason: err.reason, surveyLink: SURVEY_LINK },
+        `Wniosek o konto ${err.mail} jest nieaktywny`
+      );
+    }
     const isOrgUnitPathError = err instanceof OrgUnitPathError;
     return htmlErrorHandler(err as Error, {
       context: {
@@ -88,9 +109,40 @@ function parseSuperiorToken(token: string) {
   return superiorUser.primaryEmail;
 }
 
+/**
+ * Statuses of requests that are no longer active, with a plain-language
+ * explanation for the superior (who may not know the account procedure).
+ */
+const CLOSED_REQUEST_REASONS: { [status: string]: string } = {
+  Odmówiono:
+    "Ten wniosek został zamknięty bez założenia konta, na przykład dlatego, że minął czas na jego potwierdzenie.",
+  Usunięto:
+    "Konto zostało już wcześniej założone, ale usunięto je, bo nikt się na nie nie zalogował.",
+};
+
 function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
   const sheet = getSheet();
-  const { rowNumber, primaryEmail } = user;
+  const { rowNumber, primaryEmail, status } = user;
+
+  // Clicking the link again must not reset the confirmation timestamp
+  if (status === "Oczekiwanie na admina") {
+    console.log(
+      `[confirmNewUser] Request ${primaryEmail} (row ${rowNumber}) already confirmed, nothing to do`
+    );
+    return;
+  }
+  // Don't revive closed requests: the applicant has to submit the form again
+  if (CLOSED_REQUEST_REASONS[status]) {
+    throw new RequestClosedError(primaryEmail, CLOSED_REQUEST_REASONS[status]);
+  }
+  if (status !== "Oczekiwanie na opiekuna") {
+    throw new Error(
+      `Wniosek o konto ${primaryEmail} ma nieoczekiwany status (${
+        status || "brak"
+      }) i nie może zostać potwierdzony.`
+    );
+  }
+
   const link = SpreadsheetApp.getActiveSpreadsheet().getUrl();
   updateRow(sheet, rowNumber, {
     timestamp: new Date(),
@@ -98,13 +150,31 @@ function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
     status: "Oczekiwanie na admina",
     superiorEmail,
   });
+
+  let duplicatesInfo = "";
+  try {
+    const duplicates = rejectDuplicateRequests(sheet, primaryEmail, rowNumber);
+    if (duplicates.length) {
+      duplicatesInfo = `\nOdrzucono starsze zgłoszenia tego wniosku, wiersze: ${duplicates.join(
+        ", "
+      )}\n`;
+    }
+  } catch (err) {
+    // Don't fail the confirmation because of the duplicate cleanup
+    errorHandler(err as Error, "rejectDuplicateRequests", {
+      primaryEmail,
+      rowNumber,
+    });
+  }
+
   sendEmail(
     ADMIN_MAIL,
     `Odpowiedź przełożonego ${primaryEmail}`,
     `Opiekun ${superiorEmail} potwierdził założenie konta ${primaryEmail}
 
 Wiersz: ${rowNumber}
-Zobacz: ${link}`
+Zobacz: ${link}
+${duplicatesInfo}`
   );
 }
 
