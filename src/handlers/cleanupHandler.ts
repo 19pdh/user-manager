@@ -43,22 +43,19 @@ function cleanupPendingRequests(): {
   const rejected: string[] = [];
   const failed: string[] = [];
   const sheet = getSheet();
-  const columnA1Notation = labelToColumnLetter(sheet, "timestamp");
+  // Status narrows the rows the most: most old rows have other statuses
+  const columnA1Notation = labelToColumnLetter(sheet, "status");
   const range = sheet.getRange(`${columnA1Notation}:${columnA1Notation}`);
-  const values = range.getValues().map(([v]: any[]) => v);
+  const statuses = range.getValues().map(([v]: any[]) => v);
 
-  for (let i = 1; i < values.length; i++) {
-    const timestamp = values[i];
-    if (!timestamp) continue;
-    const date = new Date(timestamp);
-    if (!isAtLeastSevenDaysAgo(date)) continue;
+  for (let i = 1; i < statuses.length; i++) {
+    if (statuses[i] !== "Oczekiwanie na opiekuna") continue;
 
     const row = i + 1;
     try {
-      const status = getField(sheet, row, "status");
-      if (status !== "Oczekiwanie na opiekuna") continue;
+      const { timestamp, recoveryEmail, primaryEmail } = getRow(sheet, row);
+      if (!timestamp || !isAtLeastSevenDaysAgo(new Date(timestamp))) continue;
 
-      const { recoveryEmail, primaryEmail } = getRow(sheet, row);
       console.log(
         `[cleanupPendingRequests] Rejecting request for ${primaryEmail}`
       );
