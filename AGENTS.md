@@ -68,10 +68,12 @@ Statuses (Polish, exact strings):
    `superiorResponse = Potwierdzone`, `status = Oczekiwanie na admina`,
    `timestamp = now`, and an email goes to `ADMIN_MAIL`.
    Only rows in `Oczekiwanie na opiekuna` get confirmed. Another click on a row that is
-   already `Oczekiwanie na admina` does nothing, so its timestamp isn't reset. Any other
-   status (`Odmówiono`, `Usunięto`, `Zatwierdzono`) shows the superior an error page and
-   notifies the admins. That way a later click can't bring back a vetoed or deleted
-   request.
+   already `Oczekiwanie na admina` does nothing, so its timestamp isn't reset. For a closed
+   request (`Odmówiono`, `Usunięto`) the superior gets a plain-language explanation and a
+   link to the form (`requestClosed.html`, `RequestClosedError`), without notifying the
+   admins, because the applicant just has to apply again. Any other status is a standard
+   error (error page plus admin email). That way a later click can't bring back a vetoed
+   or deleted request.
    **Duplicates:** an applicant can submit the form several times. `getUser` confirms
    only the newest row for that `primaryEmail`, so `rejectDuplicateRequests`
    (`src/lib/approval.ts`) quietly sets the older rows to `Odmówiono` (comparison ignores
