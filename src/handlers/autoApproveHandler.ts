@@ -1,5 +1,5 @@
 import { ADMIN_MAIL } from "../config";
-import { getSheet, getRow, labelToColumnLetter } from "../lib/sheet";
+import { getSheet, getRow, getColumnValues } from "../lib/sheet";
 import { approveRequest } from "../lib/approval";
 import { sendEmail, errorHandler } from "../lib/utils";
 
@@ -18,11 +18,7 @@ export function autoApprove(): void {
   const sheet = getSheet();
   const now = new Date().getTime();
   // Read only the status column first, it narrows the rows the most
-  const statusColumn = labelToColumnLetter(sheet, "status");
-  const statuses = sheet
-    .getRange(`${statusColumn}:${statusColumn}`)
-    .getValues()
-    .map(([v]: any[]) => v);
+  const statuses = getColumnValues(sheet, "status");
   const approved: string[] = [];
   const failed: string[] = [];
 
