@@ -89,6 +89,29 @@ function parseSuperiorToken(token: string) {
   return superiorUser.primaryEmail;
 }
 
+const REAPPLY_HINT =
+  "Jeśli konto jest nadal potrzebne, poproś tę osobę o ponowne wypełnienie formularza. Dostaniesz wtedy nowego maila z prośbą o potwierdzenie.";
+
+/**
+ * Explains to the superior, in plain Polish, why a request can't be confirmed.
+ * The reader may not know the account creation procedure or the sheet statuses.
+ */
+function describeNotPendingRequest(mail: string, status: string): string {
+  switch (status) {
+    case "Odmówiono":
+      return `Wniosek o konto ${mail} został już zamknięty bez założenia konta. Mogło się tak stać, bo nikt go nie potwierdził w ciągu 7 dni, wybrany adres był zajęty, administrator go odrzucił albo ta sama osoba wysłała formularz jeszcze raz. ${REAPPLY_HINT}`;
+    case "Usunięto":
+      return `Konto ${mail} zostało założone, ale później je usunięto, bo nikt się na nie nie zalogował w ciągu tygodnia od założenia. ${REAPPLY_HINT}`;
+    case "Zatwierdzono":
+      // The Directory account doesn't exist here, so creation likely failed; admins get notified
+      return `Wniosek o konto ${mail} został już zatwierdzony, nie trzeba go ponownie potwierdzać. Jeśli ta osoba nie dostała jeszcze danych do logowania, administrator już o tym wie i się tym zajmie.`;
+    default:
+      return `Wniosek o konto ${mail} jest w stanie, w którym nie da się go potwierdzić (${
+        status || "brak statusu"
+      }). ${REAPPLY_HINT}`;
+  }
+}
+
 function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
   const sheet = getSheet();
   const { rowNumber, primaryEmail, status } = user;
@@ -102,11 +125,7 @@ function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
   }
   // Don't revive rejected, deleted or already approved requests
   if (status !== "Oczekiwanie na opiekuna") {
-    throw new Error(
-      `Wniosek o konto ${primaryEmail} nie oczekuje już na potwierdzenie (status: ${
-        status || "brak"
-      }). Jeśli konto jest nadal potrzebne, poproś o ponowne wypełnienie formularza.`
-    );
+    throw new Error(describeNotPendingRequest(primaryEmail, status));
   }
 
   const link = SpreadsheetApp.getActiveSpreadsheet().getUrl();
