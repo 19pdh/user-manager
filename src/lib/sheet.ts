@@ -27,6 +27,22 @@ function getColumnIndex(
   return columnIndex;
 }
 
+/**
+ * Returns the values of one column, from the header row down to the last row with data.
+ * Index i is sheet row i + 1, so index 0 is the header.
+ */
+export function getColumnValues(
+  sheet: GoogleAppsScript.Spreadsheet.Sheet,
+  label: string
+): any[] {
+  const column = getColumnIndex(sheet, label) + 1;
+  const lastRow = Math.max(sheet.getLastRow(), 1);
+  return sheet
+    .getRange(1, column, lastRow, 1)
+    .getValues()
+    .map(([v]: any[]) => v);
+}
+
 export function labelToColumnLetter(
   sheet: GoogleAppsScript.Spreadsheet.Sheet,
   label: string

@@ -90,8 +90,8 @@ Key facts:
 
 - `freshCleanup` does two things:
   - `cleanupPendingRequests` sets `Odmówiono` on `Oczekiwanie na opiekuna` rows whose
-    `timestamp` date is **exactly 7 days ago** (it assumes a daily trigger) and sends
-    `requestRefused.html`.
+    `timestamp` is **7 or more days old** and sends `requestRefused.html`. Missed daily
+    runs are caught up on the next run.
   - It deletes accounts created 7–21 days ago that never logged in
     (`lastLoginTime` = epoch) and still have `changePasswordAtNextLogin`, sets the row to
     `Usunięto`, and emails the admin a summary.
@@ -123,18 +123,19 @@ Key facts:
   run. Follow the pattern in `oldCleanup` and `scheduleForDeactivation`: collect failures,
   call `errorHandler` **once** with the summary after the loop, and collect successes into
   an admin summary email (`sendEmail(ADMIN_MAIL, "<job>: raport …", summary)`).
+  `oldCleanup`, `scheduleForDeactivation` and `freshCleanup` all follow this pattern.
 - Summaries for deactivation jobs list each notified user with email, deadline and days
   left.
-- `freshCleanup` / `cleanupPendingRequests` **don't follow this pattern yet**. There's no
-  try/catch for each item, so one failure stops the whole run.
 
 ### Reading the sheet
 
 The response sheet is large, so don't load all of it into memory
-(`getDataRange().getValues()`). Read the **single most selective column** first
-(`labelToColumnLetter` + `getRange("X:X")`), for example `status` or `primaryEmail`.
-Filter in memory, then read only the matching rows with `getRow` / `getField`. See
-`cleanupPendingRequests` and `getUser`.
+(`getDataRange().getValues()`). Read the **single most selective column** first with
+`getColumnValues(sheet, label)`, for example `status` or `primaryEmail`. Filter in memory,
+then read only the matching rows with `getRow` / `getField`. See `getUser`.
+`getColumnValues` reads only up to `getLastRow()` and keeps the indexing simple: index `i`
+is sheet row `i + 1` (index 0 is the header). Don't use `getRange("X:X")`, because it
+also reads every empty row up to `getMaxRows()`.
 
 ### Gmail rate limits
 
