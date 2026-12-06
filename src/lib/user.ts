@@ -1,19 +1,17 @@
 import { SURVEY_LINK, LEADERS_GROUP } from "../config";
-import { getSheet, labelToColumnLetter, getRow, updateRow } from "./sheet";
+import { getSheet, getColumnValues, getRow, updateRow } from "./sheet";
 import { sendEmail, renderTemplate } from "./utils";
 
 export function getUser(mail: string): { [key: string]: any } {
   const sheet = getSheet();
-  const columnA1Notation = labelToColumnLetter(sheet, "primaryEmail");
-  const range = sheet.getRange(`${columnA1Notation}:${columnA1Notation}`);
-  const values = range.getValues().map((el) => el[0]);
-  const rowReversed = values.reverse().indexOf(mail);
-  if (rowReversed == -1) {
+  // The newest request for this address wins
+  const index = getColumnValues(sheet, "primaryEmail").lastIndexOf(mail);
+  if (index == -1) {
     throw new Error(
-      `Couldn't find mail '${mail}' in sheet in column ${columnA1Notation}`
+      `Couldn't find mail '${mail}' in sheet in column primaryEmail`
     );
   }
-  const rowNumber = values.length - rowReversed;
+  const rowNumber = index + 1;
   return { rowNumber, ...getRow(sheet, rowNumber) };
 }
 
