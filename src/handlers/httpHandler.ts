@@ -124,7 +124,7 @@ function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
   const sheet = getSheet();
   const { rowNumber, primaryEmail, status } = user;
 
-  // Clicking the link again must not reset the confirmation timestamp
+  // Clicking the link again must not reset the 24h auto-approve window
   if (status === "Oczekiwanie na admina") {
     console.log(
       `[confirmNewUser] Request ${primaryEmail} (row ${rowNumber}) already confirmed, nothing to do`
@@ -174,7 +174,9 @@ function confirmNewUser(user: { [key: string]: any }, superiorEmail: string) {
 
 Wiersz: ${rowNumber}
 Zobacz: ${link}
-${duplicatesInfo}`
+${duplicatesInfo}
+Wniosek zostanie zatwierdzony automatycznie po 24 godzinach (przy najbliższym codziennym uruchomieniu autoApprove).
+Aby go odrzucić, zmień wcześniej status na 'Odmówiono'.`
   );
 }
 

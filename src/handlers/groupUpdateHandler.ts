@@ -5,6 +5,7 @@ export function onOpen() {
     SpreadsheetApp.getUi()
         .createMenu('Konta @zhr.pl')
         .addItem('Aktualizuj grupę instruktorów z zaznaczenia', 'groupUpdateHandler')
+        .addItem('UtwĂłrz triggery od nowa', 'setupTriggers')
         .addToUi();
 }
 
