@@ -7,8 +7,9 @@ admin is notified via email. The request is approved automatically 24 hours late
 `autoApprove` job, unless the admin approves it earlier (status `Zatwierdzono`) or rejects it
 (status `Odmówiono`) in the sheet.
 
-After deploying to a new sheet, run **Konta @zhr.pl → Zarejestruj codzienne zadania (triggery)**
-once (or `setupTriggers` from the Apps Script editor) to register the daily `autoApprove` trigger.
+After deploying to a new sheet or changing a schedule, run **Konta @zhr.pl → Utwórz triggery od nowa**
+(or `setupTriggers` from the Apps Script editor), always from the same account. It deletes and recreates
+all installable triggers (form submit, sheet edit and the daily jobs).
 
 See [AGENTS.md](AGENTS.md) for architecture, request lifecycle and coding conventions.
 

@@ -27,14 +27,14 @@ tree-shake them):
 
 | Handler | File | Trigger |
 | --- | --- | --- |
-| `onFormSubmit` | `src/handlers/formHandler.ts` | Form submit: validates the request and emails the superior |
+| `onFormSubmit` | `src/handlers/formHandler.ts` | Installable form-submit trigger: validates the request and emails the superior |
 | `doPost` | `src/handlers/httpHandler.ts` | Web app POST: superior confirmation (Google Sign-In JWT) |
-| `onEdit` | `src/handlers/editHandler.ts` | Sheet edit: resends superior email / creates account |
-| `freshCleanup` | `src/handlers/cleanupHandler.ts` | Time-based (daily): rejects stale requests, deletes never-activated accounts |
-| `autoApprove` | `src/handlers/autoApproveHandler.ts` | Time-based (daily, via `setupTriggers`): approves requests 24h after superior confirmation |
-| `setupTriggers` | `src/handlers/triggerHandler.ts` | Manual (editor or sheet menu), run once per script: registers the daily triggers |
-| `scheduleForDeactivation` | `src/handlers/deactivationHandler.ts` | Time-based: schedules 2+ year old accounts for re-confirmation |
-| `oldCleanup` | `src/handlers/deactivationHandler.ts` | Time-based: sends reminders and suspends accounts past the deadline |
+| `onEdit` | `src/handlers/editHandler.ts` | Installable edit trigger: resends superior email / creates account |
+| `freshCleanup` | `src/handlers/cleanupHandler.ts` | Time-based (daily 17–18): rejects stale requests, deletes never-activated accounts |
+| `autoApprove` | `src/handlers/autoApproveHandler.ts` | Time-based (daily 7–8): approves requests 24h after superior confirmation |
+| `setupTriggers` | `src/handlers/triggerHandler.ts` | Manual (editor or sheet menu): deletes and recreates all installable triggers |
+| `scheduleForDeactivation` | `src/handlers/deactivationHandler.ts` | Manual for now: schedules 2+ year old accounts for re-confirmation |
+| `oldCleanup` | `src/handlers/deactivationHandler.ts` | Time-based (daily 18–19): sends reminders and suspends accounts past the deadline |
 | `onOpen`, `groupUpdateHandler` | `src/handlers/groupUpdateHandler.ts` | Sheet menu "Konta @zhr.pl": syncs `LEADERS_GROUP` from the selected cells |
 
 Shared code is in `src/lib/`: `sheet.ts` (row access by header label), `user.ts`
@@ -200,10 +200,15 @@ When sending emails in bulk, call `Utilities.sleep(2000)` after each send to avo
   (contents of `~/.clasprc.json`), `ENV_FILE` (contents of `.env`) and `SCRIPT_ID`.
 - **Manual deploy to several sheets:** `cd build && ../utils/updateSheets.sh ../utils/sheets.json`
   only runs `clasp push` for each script. It doesn't touch deployments.
-- **Triggers:** clasp can't create time-based triggers. The `autoApprove` trigger comes
-  from `setupTriggers`, which is idempotent and is in the sheet menu "Konta @zhr.pl".
-  Run it once per script (spreadsheet) as the account the job should run as. Triggers
-  for `freshCleanup`, `oldCleanup` and `scheduleForDeactivation` were created by hand in
-  the Apps Script UI. Don't add them to `DAILY_JOBS` without removing the manual ones,
-  or they will run twice.
+- **Triggers:** clasp can't create triggers, so `setupTriggers` (`MANAGED_TRIGGERS` in
+  `src/handlers/triggerHandler.ts`) is the single source of truth. It covers
+  `onFormSubmit`, `onEdit` and the daily `autoApprove` (7–8), `freshCleanup` (17–18) and
+  `oldCleanup` (18–19), with hours in the script time zone (`Europe/Warsaw`). It deletes
+  the current user's triggers for these handlers and creates them again, and leaves other
+  triggers alone. Run it from the sheet menu "Konta @zhr.pl → Utwórz triggery od nowa"
+  after deploying to a new sheet or changing a schedule. **Always run it from the same
+  account** (the one the jobs run as): a script only sees its own user's triggers, so
+  triggers created by another account would stay and run twice. `scheduleForDeactivation`
+  is run by hand for now. To change a schedule, edit `MANAGED_TRIGGERS`, not the Apps
+  Script UI.
 - There are no automated tests (`npm test` is a placeholder).
