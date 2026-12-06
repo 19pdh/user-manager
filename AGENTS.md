@@ -31,6 +31,8 @@ tree-shake them):
 | `doPost` | `src/handlers/httpHandler.ts` | Web app POST: superior confirmation (Google Sign-In JWT) |
 | `onEdit` | `src/handlers/editHandler.ts` | Sheet edit: resends superior email / creates account |
 | `freshCleanup` | `src/handlers/cleanupHandler.ts` | Time-based (daily): rejects stale requests, deletes never-activated accounts |
+| `autoApprove` | `src/handlers/autoApproveHandler.ts` | Time-based (daily, via `setupTriggers`): approves requests 24h after superior confirmation |
+| `setupTriggers` | `src/handlers/triggerHandler.ts` | Manual (editor or sheet menu), run once per script: registers the daily triggers |
 | `scheduleForDeactivation` | `src/handlers/deactivationHandler.ts` | Time-based: schedules 2+ year old accounts for re-confirmation |
 | `oldCleanup` | `src/handlers/deactivationHandler.ts` | Time-based: sends reminders and suspends accounts past the deadline |
 | `onOpen`, `groupUpdateHandler` | `src/handlers/groupUpdateHandler.ts` | Sheet menu "Konta @zhr.pl": syncs `LEADERS_GROUP` from the selected cells |
@@ -66,9 +68,10 @@ Statuses (Polish, exact strings):
 2. **Superior confirms** (`doPost`): the superior signs in with Google, the JWT is verified, and
    the superior must be in the `LEADERS_GROUP` org unit. The row gets
    `superiorResponse = Potwierdzone`, `status = Oczekiwanie na admina`,
-   `timestamp = now`, and an email goes to `ADMIN_MAIL`.
+   `timestamp = now`, and an email goes to `ADMIN_MAIL`. That email says the request will
+   be approved automatically.
    Only rows in `Oczekiwanie na opiekuna` get confirmed. Another click on a row that is
-   already `Oczekiwanie na admina` does nothing, so its timestamp isn't reset. For a closed
+   already `Oczekiwanie na admina` does nothing, so the 24h window isn't reset. For a closed
    request (`Odmówiono`, `Usunięto`) the superior gets a plain-language explanation and a
    link to the form (`requestClosed.html`, `RequestClosedError`), without notifying the
    admins, because the applicant just has to apply again. Any other status is a standard
@@ -80,8 +83,10 @@ Statuses (Polish, exact strings):
    case, only for rows in `Oczekiwanie na opiekuna` or `Oczekiwanie na admina`) and lists
    them in the admin email. Without this, `freshCleanup` would later send those
    applicants a misleading "request rejected" email.
-3. **Approval:** an admin sets `status` to `Zatwierdzono` by hand (`onEdit`).
-   `onEdit` calls `approveRequest(sheet, row)` (`src/lib/approval.ts`). It creates the
+3. **Approval:** either an admin sets `status` to `Zatwierdzono` by hand (`onEdit`), or
+   `autoApprove` approves it at least 24h after the superior's confirmation. To veto, an
+   admin sets `Odmówiono` before then. No email goes to the applicant in that case.
+   Both paths call `approveRequest(sheet, row)` (`src/lib/approval.ts`). It creates the
    account (`createUser`, `changePasswordAtNextLogin: true`), **then** sets
    `status = Zatwierdzono`, `exists = true` and `timestamp = now`, and emails the password
    to `recoveryEmail` (`created.html`). If it fails, the row stays as it was.
@@ -114,6 +119,11 @@ Key facts:
   - It deletes accounts created 7–21 days ago that never logged in
     (`lastLoginTime` = epoch) and still have `changePasswordAtNextLogin`, sets the row to
     `Usunięto`, and emails the admin a summary.
+- `autoApprove` (daily at about 7:00): approves every `Oczekiwanie na admina` row whose
+  `timestamp` is at least 24h old and `exists` is empty. It reads the `status` column
+  first, then only the matching rows. Failed rows keep their status, are reported once
+  and are retried the next day. Approved rows go into the summary email. It can't be
+  turned off.
 - `scheduleForDeactivation`: users in `NONLEADERS_GROUP` whose `confirmation_date` relation
   (or `creationTime`) is more than 2 years old get a `scheduled_for_deactivation` relation
   (now + 30 days) and `deactivationNotice.html`.
@@ -151,7 +161,8 @@ Key facts:
 The response sheet is large, so don't load all of it into memory
 (`getDataRange().getValues()`). Read the **single most selective column** first with
 `getColumnValues(sheet, label)`, for example `status` or `primaryEmail`. Filter in memory,
-then read only the matching rows with `getRow` / `getField`. See `getUser`.
+then read only the matching rows with `getRow` / `getField`. See `getUser` and
+`autoApprove`.
 `getColumnValues` reads only up to `getLastRow()` and keeps the indexing simple: index `i`
 is sheet row `i + 1` (index 0 is the header). Don't use `getRange("X:X")`, because it
 also reads every empty row up to `getMaxRows()`.
@@ -189,4 +200,10 @@ When sending emails in bulk, call `Utilities.sleep(2000)` after each send to avo
   (contents of `~/.clasprc.json`), `ENV_FILE` (contents of `.env`) and `SCRIPT_ID`.
 - **Manual deploy to several sheets:** `cd build && ../utils/updateSheets.sh ../utils/sheets.json`
   only runs `clasp push` for each script. It doesn't touch deployments.
+- **Triggers:** clasp can't create time-based triggers. The `autoApprove` trigger comes
+  from `setupTriggers`, which is idempotent and is in the sheet menu "Konta @zhr.pl".
+  Run it once per script (spreadsheet) as the account the job should run as. Triggers
+  for `freshCleanup`, `oldCleanup` and `scheduleForDeactivation` were created by hand in
+  the Apps Script UI. Don't add them to `DAILY_JOBS` without removing the manual ones,
+  or they will run twice.
 - There are no automated tests (`npm test` is a placeholder).
