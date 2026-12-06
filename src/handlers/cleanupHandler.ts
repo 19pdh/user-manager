@@ -1,6 +1,6 @@
 import { ADMIN_MAIL, SURVEY_LINK } from "../config";
 import {
-  labelToColumnLetter,
+  getColumnValues,
   getField,
   getSheet,
   updateRow,
@@ -44,9 +44,7 @@ function cleanupPendingRequests(): {
   const failed: string[] = [];
   const sheet = getSheet();
   // Status narrows the rows the most: most old rows have other statuses
-  const columnA1Notation = labelToColumnLetter(sheet, "status");
-  const range = sheet.getRange(`${columnA1Notation}:${columnA1Notation}`);
-  const statuses = range.getValues().map(([v]: any[]) => v);
+  const statuses = getColumnValues(sheet, "status");
 
   for (let i = 1; i < statuses.length; i++) {
     if (statuses[i] !== "Oczekiwanie na opiekuna") continue;
@@ -96,9 +94,7 @@ function cleanupPendingRequests(): {
 function getFreshUserEmails(
   sheet: GoogleAppsScript.Spreadsheet.Sheet
 ): string[] {
-  const columnA1Notation = labelToColumnLetter(sheet, "timestamp");
-  const range = sheet.getRange(`${columnA1Notation}:${columnA1Notation}`);
-  const values = range.getValues().map(([v]: any[]) => v);
+  const values = getColumnValues(sheet, "timestamp");
   const today = new Date();
   const emails: string[] = [];
 
